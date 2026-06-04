@@ -1,0 +1,208 @@
+from __future__ import annotations
+
+import argparse
+import subprocess
+import time
+from collections import defaultdict, deque
+from pathlib import Path
+
+import cv2
+from deep_sort_realtime.deepsort_tracker import DeepSort
+from ultralytics import YOLO
+
+MODEL_PATH = "Final.pt"
+CLASSIFY_SCRIPT = Path("/home/alpha5/classify_once.py")
+CLASSIFY_RESULT_FILE = Path("/home/alpha5/plastic_result.txt")
+OUTPUT_FILE = Path("robot_coordinates.txt")
+
+PICKUP_X1 = 250
+PICKUP_Y1 = 120
+PICKUP_X2 = 420
+PICKUP_Y2 = 330
+
+CONFIDENCE_THRESHOLD = 0.30
+IMG_SIZE = 320
+IOU_THRESHOLD = 0.60
+MIN_BOX_WIDTH = 40
+MIN_BOX_HEIGHT = 40
+MAX_BOX_AREA_RATIO = 0.60
+FRAME_SKIP = 2
+
+CONFIRM_FRAMES = 3
+SMOOTHING_WINDOW = 3
+
+DEEPSORT_MAX_AGE = 30
+DEEPSORT_N_INIT = 3
+DEEPSORT_MAX_COSINE_DISTANCE = 0.4
+WINDOW_NAME = "Bottle Tracking"
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Bottle detection and tracking")
+    parser.add_argument("--model", default=MODEL_PATH, help="Path to the YOLO model file")
+    parser.add_argument("--camera", type=int, default=0, help="Camera device index")
+    parser.add_argument("--output", default=str(OUTPUT_FILE), help="Path to the output coordinates file")
+    parser.add_argument("--classify-script", default=str(CLASSIFY_SCRIPT), help="Classification script to run when objects enter pickup zone")
+    parser.add_argument("--classify-result", default=str(CLASSIFY_RESULT_FILE), help="Path to the classification result file")
+    return parser.parse_args()
+
+
+def load_model(model_path: str) -> YOLO:
+    model = YOLO(model_path)
+    try:
+        model.fuse()
+    except Exception:
+        pass
+    return model
+
+
+def open_camera(camera_index: int) -> cv2.VideoCapture:
+    api = cv2.CAP_V4L2 if hasattr(cv2, "CAP_V4L2") else cv2.CAP_ANY
+    cap = cv2.VideoCapture(camera_index, api)
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+    return cap
+
+
+def filter_detections(results, frame_area: int) -> list[tuple[list[int], float, int]]:
+    detections: list[tuple[list[int], float, int]] = []
+    for box in results[0].boxes:
+        x1, y1, x2, y2 = map(int, box.xyxy[0])
+        width = x2 - x1
+        height = y2 - y1
+        if width < MIN_BOX_WIDTH or height < MIN_BOX_HEIGHT:
+            continue
+        if width * height > frame_area * MAX_BOX_AREA_RATIO:
+            continue
+        detections.append(([x1, y1, width, height], float(box.conf[0]), int(box.cls[0])))
+    return detections
+
+
+def classify_track(track_id: int, script_path: Path, result_path: Path, classified_objects: dict[int, str]) -> None:
+    if track_id in classified_objects:
+        return
+
+    if not script_path.exists():
+        print(f"[ERROR] Classification script not found: {script_path}")
+        classified_objects[track_id] = "UNKNOWN"
+        return
+
+    try:
+        subprocess.run(["/usr/bin/python3", str(script_path)], check=True, capture_output=True, timeout=30)
+    except subprocess.SubprocessError as error:
+        print(f"[ERROR] Classification failed for track {track_id}: {error}")
+        classified_objects[track_id] = "UNKNOWN"
+        return
+
+    try:
+        result = result_path.read_text(encoding="utf-8").strip()
+        classified_objects[track_id] = result or "UNKNOWN"
+        print(f"[INFO] Bottle ID {track_id} -> {classified_objects[track_id]}")
+    except Exception as error:
+        print(f"[ERROR] Unable to read classification result: {error}")
+        classified_objects[track_id] = "UNKNOWN"
+
+
+def draw_pickup_zone(frame) -> None:
+    cv2.rectangle(frame, (PICKUP_X1, PICKUP_Y1), (PICKUP_X2, PICKUP_Y2), (255, 255, 0), 2)
+    cv2.putText(frame, "PICKUP ZONE", (PICKUP_X1, PICKUP_Y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 0), 2)
+
+
+def write_coordinates(lines: list[str], output_file: Path) -> None:
+    with output_file.open("w", encoding="utf-8") as f:
+        if lines:
+            f.write("\n".join(lines))
+            f.write("\n")
+        else:
+            f.write("NO_OBJECT_IN_PICKUP_ZONE\n")
+
+
+def main() -> None:
+    args = parse_args()
+    output_file = Path(args.output)
+    classify_script = Path(args.classify_script)
+    classify_result = Path(args.classify_result)
+
+    model = load_model(args.model)
+    print("[INFO] Model Loaded Successfully")
+
+    tracker = DeepSort(max_age=DEEPSORT_MAX_AGE, n_init=DEEPSORT_N_INIT, max_cosine_distance=DEEPSORT_MAX_COSINE_DISTANCE)
+    cap = open_camera(args.camera)
+
+    if not cap.isOpened():
+        print("[ERROR] Camera not found")
+        return
+
+    print("[INFO] Press Q to exit")
+
+    prev_time = 0.0
+    frame_count = 0
+    cached_detections: list[tuple[list[int], float, int]] = []
+    track_counter: dict[int, int] = defaultdict(int)
+    track_history: dict[int, deque[tuple[int, int]]] = defaultdict(lambda: deque(maxlen=SMOOTHING_WINDOW))
+    classified_objects: dict[int, str] = {}
+
+    while True:
+        ret, frame = cap.read()
+        if not ret:
+            break
+
+        frame_count += 1
+        frame_h, frame_w = frame.shape[:2]
+        frame_area = frame_h * frame_w
+
+        if frame_count % FRAME_SKIP == 0:
+            results = model(frame, conf=CONFIDENCE_THRESHOLD, iou=IOU_THRESHOLD, imgsz=IMG_SIZE, verbose=False)
+            cached_detections = filter_detections(results, frame_area)
+
+        tracks = tracker.update_tracks(cached_detections, frame=frame)
+        coordinate_lines: list[str] = []
+
+        for track in tracks:
+            if not track.is_confirmed() or track.time_since_update > 1:
+                continue
+
+            track_id = track.track_id
+            track_counter[track_id] += 1
+            if track_counter[track_id] < CONFIRM_FRAMES:
+                continue
+
+            x1, y1, x2, y2 = map(int, track.to_ltrb())
+            cx = int((x1 + x2) / 2)
+            cy = int(y2 - (y2 - y1) * 0.1)
+            track_history[track_id].append((cx, cy))
+
+            avg_x = int(sum(p[0] for p in track_history[track_id]) / len(track_history[track_id]))
+            avg_y = int(sum(p[1] for p in track_history[track_id]) / len(track_history[track_id]))
+
+            inside_pickup = PICKUP_X1 <= avg_x <= PICKUP_X2 and PICKUP_Y1 <= avg_y <= PICKUP_Y2
+            color = (0, 0, 255) if inside_pickup else (0, 255, 0)
+
+            cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
+            cv2.circle(frame, (avg_x, avg_y), 5, (255, 0, 0), -1)
+            label = classified_objects.get(track_id, "")
+            cv2.putText(frame, f"ID:{track_id} {label}", (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
+
+            if inside_pickup:
+                classify_track(track_id, classify_script, classify_result, classified_objects)
+                coordinate_lines.append(f"ID:{track_id},X:{avg_x},Y:{avg_y}")
+
+        write_coordinates(coordinate_lines, output_file)
+        draw_pickup_zone(frame)
+
+        current_time = time.time()
+        fps = 1.0 / (current_time - prev_time) if prev_time else 0.0
+        prev_time = current_time
+        cv2.putText(frame, f"FPS: {fps:.1f}", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
+
+        cv2.imshow(WINDOW_NAME, frame)
+        if cv2.waitKey(1) & 0xFF == ord("q"):
+            break
+
+    cap.release()
+    cv2.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    main()
