@@ -40,6 +40,7 @@ DEEPSORT_MAX_COSINE_DISTANCE = 0.4
 WINDOW_NAME = "Bottle Tracking"
 
 triggered_ids = set()
+recorded_ids = set()
 
 
 def parse_args() -> argparse.Namespace:

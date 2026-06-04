@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Smart Waste Sorting Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+
+    <h1>Smart Waste Sorting Dashboard</h1>
+
+    <div class="cards">
+
+    <div class="card">
+        <h2>Total Bottles</h2>
+        <p>{{ total }}</p>
+    </div>
+
+    <div class="card">
+        <h2>PET Bottles</h2>
+        <p>{{ pet }}</p>
+    </div>
+
+    <div class="card">
+        <h2>Non-PET Bottles</h2>
+        <p>{{ nonpet }}</p>
+    </div>
+
+    <div class="card">
+        <h2>System Status</h2>
+        <p>ONLINE</p>
+    </div>
+
+    <div class="card">
+        <h2>Tracker</h2>
+        <p>ACTIVE</p>
+    </div>
+
+    <div class="card">
+        <h2>NIR Sensor</h2>
+        <p>CONNECTED</p>
+    </div>
+    <div class="card">
+        <h2>History</h2>
+
+        <a href="/clear">
+            <button>🗑 Clear History</button>
+        </a>
+    </div>
+
+</div>
+
+    <!-- PICKUP TARGET -->
+
+    <div class="video-box">
+
+        <h2>Current Pickup Target</h2>
+
+        <p><strong>ID:</strong> {{ target_id }}</p>
+        <p><strong>X:</strong> {{ target_x }}</p>
+        <p><strong>Y:</strong> {{ target_y }}</p>
+
+        <h3>{{ target_status }}</h3>
+
+    </div>
+
+    <!-- CAMERA -->
+
+    <div class="video-box">
+
+        <h2>Live Camera Feed</h2>
+
+        <img
+        src="{{ url_for('static', filename='live_feed.jpg') }}?v={{ timestamp }}"
+        class="live-feed"
+        >
+
+    </div>
+    <div class="video-box">
+
+        <h2>Material Distribution</h2>
+
+        <canvas id="pieChart"></canvas>
+
+    </div>
+
+    <!-- DETECTION TABLE -->
+
+    <div class="table-box">
+
+        <h2>Recent Detections</h2>
+
+        <table>
+
+            <thead>
+
+                <tr>
+                    <th>ID</th>
+                    <th>Material</th>
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                {% for item in detections %}
+
+                <tr>
+                    <td>{{ item.id }}</td>
+                    <td>{{ item.material }}</td>
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+    <script>
+        setTimeout(function(){
+            location.reload();
+        }, 2000);
+    </script>
+    <script>
+
+window.addEventListener('load', function(){
+
+    const ctx = document.getElementById('pieChart');
+
+    new Chart(ctx, {
+        type: 'pie',
+
+        data: {
+            labels: ['PET', 'NONPET'],
+
+            datasets: [{
+                data: [{{ pet }}, {{ nonpet }}],
+                backgroundColor: [
+                    '#4CAF50',
+                    '#F44336'
+                ]
+            }]
+        }
+    });
+
+});
+
+    </script>
+
+</body>
+</html>

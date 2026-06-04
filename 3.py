@@ -40,6 +40,7 @@ DEEPSORT_MAX_COSINE_DISTANCE = 0.4
 WINDOW_NAME = "Bottle Tracking"
 
 triggered_ids = set()
+recorded_ids = set()
 
 
 def parse_args() -> argparse.Namespace:
@@ -211,16 +212,33 @@ def main() -> None:
 
             inside_pickup = PICKUP_X1 <= avg_x <= PICKUP_X2 and PICKUP_Y1 <= avg_y <= PICKUP_Y2
 
-            cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
-            cv2.circle(frame, (avg_x, avg_y), 5, (255, 0, 0), -1)
+            box_color = (0, 0, 255) if inside_pickup else (0, 255, 0)
+            circle_color = (0, 0, 255) if inside_pickup else (255, 0, 0)
+            text_color = (0, 0, 255) if inside_pickup else (0, 255, 0)
+
+            cv2.rectangle(frame, (x1, y1), (x2, y2), box_color, 2)
+            cv2.circle(frame, (avg_x, avg_y), 5, circle_color, -1)
 
             display_label = f"ID:{track_id}"
             if track_id in classified_objects:
                 display_label += f" | {classified_objects[track_id]}"
-            cv2.putText(frame, display_label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
-
+            cv2.putText(frame, display_label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, text_color, 2)
             if inside_pickup:
-                coordinate_lines.append(f"ID:{track_id},X:{avg_x},Y:{avg_y}")
+
+                coordinate_lines.append(
+                    f"ID:{track_id},X:{avg_x},Y:{avg_y}"
+                )
+
+                if track_id not in recorded_ids:
+
+                    bottle_type = classified_objects.get(track_id, "UNKNOWN")
+
+                    with open(BOTTLE_TYPES_FILE, "a") as f:
+                        f.write(f"ID:{track_id},{bottle_type}\n")
+
+                    recorded_ids.add(track_id)
+
+                    print(f"[COUNTED] ID:{track_id} -> {bottle_type}")
 
         write_coordinates(coordinate_lines, output_file)
         draw_pickup_zone(frame)
@@ -230,6 +248,10 @@ def main() -> None:
         prev_time = current_time
         cv2.putText(frame, f"FPS: {fps:.1f}", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
 
+        cv2.imwrite(
+            "/home/alpha5/Desktop/bt_detection/dashboard/static/live_feed.jpg",
+            frame
+        )
         cv2.imshow(WINDOW_NAME, frame)
         if cv2.waitKey(1) & 0xFF == ord("q"):
             break
