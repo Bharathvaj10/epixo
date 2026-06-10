@@ -14,6 +14,9 @@ MODEL_PATH = "Final.pt"
 CLASSIFY_SCRIPT = Path("/home/alpha5/classify_once.py")
 CLASSIFY_RESULT_FILE = Path("/home/alpha5/plastic_result.txt")
 OUTPUT_FILE = Path("robot_coordinates.txt")
+BOTTLE_TYPES_FILE = Path("bottle_types.txt")
+TRIGGER_FILE = Path("/home/alpha5/nir_trigger_log.txt")
+CLASSIFICATION_FILE = Path("/home/alpha5/bottle_classification.txt")
 
 PICKUP_X1 = 250
 PICKUP_Y1 = 120
@@ -35,6 +38,9 @@ DEEPSORT_MAX_AGE = 30
 DEEPSORT_N_INIT = 3
 DEEPSORT_MAX_COSINE_DISTANCE = 0.4
 WINDOW_NAME = "Bottle Tracking"
+
+triggered_ids = set()
+recorded_ids = set()
 
 
 def parse_args() -> argparse.Namespace:
@@ -99,9 +105,35 @@ def classify_track(track_id: int, script_path: Path, result_path: Path, classifi
         result = result_path.read_text(encoding="utf-8").strip()
         classified_objects[track_id] = result or "UNKNOWN"
         print(f"[INFO] Bottle ID {track_id} -> {classified_objects[track_id]}")
+        with open(BOTTLE_TYPES_FILE, "a") as f:
+            f.write(f"ID:{track_id},{classified_objects[track_id]}\n")
     except Exception as error:
         print(f"[ERROR] Unable to read classification result: {error}")
         classified_objects[track_id] = "UNKNOWN"
+
+
+def trigger_nir(track_id: int) -> None:
+    with open(TRIGGER_FILE, "a") as f:
+        f.write(f"ID:{track_id},PENDING\n")
+    print(f"[INFO] Triggered NIR for Bottle ID {track_id}")
+
+
+def load_classifications() -> dict[int, str]:
+    results = {}
+    if not CLASSIFICATION_FILE.exists():
+        return results
+
+    with open(CLASSIFICATION_FILE, "r") as f:
+        for line in f:
+            try:
+                parts = line.strip().split(",")
+                track_id = int(parts[0].split(":")[1])
+                bottle_type = parts[1].split(":")[1]
+                results[track_id] = bottle_type
+            except:
+                pass
+
+    return results
 
 
 def draw_pickup_zone(frame) -> None:
@@ -168,6 +200,8 @@ def main() -> None:
             if track_counter[track_id] < CONFIRM_FRAMES:
                 continue
 
+            classify_track(track_id, classify_script, classify_result, classified_objects)
+
             x1, y1, x2, y2 = map(int, track.to_ltrb())
             cx = int((x1 + x2) / 2)
             cy = int(y2 - (y2 - y1) * 0.1)
@@ -177,16 +211,34 @@ def main() -> None:
             avg_y = int(sum(p[1] for p in track_history[track_id]) / len(track_history[track_id]))
 
             inside_pickup = PICKUP_X1 <= avg_x <= PICKUP_X2 and PICKUP_Y1 <= avg_y <= PICKUP_Y2
-            color = (0, 0, 255) if inside_pickup else (0, 255, 0)
 
-            cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
-            cv2.circle(frame, (avg_x, avg_y), 5, (255, 0, 0), -1)
-            label = classified_objects.get(track_id, "")
-            cv2.putText(frame, f"ID:{track_id} {label}", (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
+            box_color = (0, 0, 255) if inside_pickup else (0, 255, 0)
+            circle_color = (0, 0, 255) if inside_pickup else (255, 0, 0)
+            text_color = (0, 0, 255) if inside_pickup else (0, 255, 0)
 
+            cv2.rectangle(frame, (x1, y1), (x2, y2), box_color, 2)
+            cv2.circle(frame, (avg_x, avg_y), 5, circle_color, -1)
+
+            display_label = f"ID:{track_id}"
+            if track_id in classified_objects:
+                display_label += f" | {classified_objects[track_id]}"
+            cv2.putText(frame, display_label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, text_color, 2)
             if inside_pickup:
-                classify_track(track_id, classify_script, classify_result, classified_objects)
-                coordinate_lines.append(f"ID:{track_id},X:{avg_x},Y:{avg_y}")
+
+                coordinate_lines.append(
+                    f"ID:{track_id},X:{avg_x},Y:{avg_y}"
+                )
+
+                if track_id not in recorded_ids:
+
+                    bottle_type = classified_objects.get(track_id, "UNKNOWN")
+
+                    with open(BOTTLE_TYPES_FILE, "a") as f:
+                        f.write(f"ID:{track_id},{bottle_type}\n")
+
+                    recorded_ids.add(track_id)
+
+                    print(f"[COUNTED] ID:{track_id} -> {bottle_type}")
 
         write_coordinates(coordinate_lines, output_file)
         draw_pickup_zone(frame)
@@ -196,10 +248,12 @@ def main() -> None:
         prev_time = current_time
         cv2.putText(frame, f"FPS: {fps:.1f}", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
 
-        cv2.imshow(WINDOW_NAME, frame)
-        if cv2.waitKey(1) & 0xFF == ord("q"):
-            break
-
+        if frame_count % 5 == 0:
+            success = cv2.imwrite(
+                "/home/alpha5/Desktop/bt_detection/dashboard/static/live_feed.jpg",
+                frame
+            )
+            print("WRITE:", success)
     cap.release()
     cv2.destroyAllWindows()
 

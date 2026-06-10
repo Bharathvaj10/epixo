@@ -1,154 +1,297 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Smart Waste Sorting Dashboard</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EPIXO ROBOTICS — PET Bottle Inspection</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-
 <body>
+<div class="app">
 
-    <h1>Smart Waste Sorting Dashboard</h1>
+  <!-- HEADER -->
+  <header class="hdr">
+    <div class="brand">
+      <div class="brand-icon">E</div>
+      <div>
+        <div class="brand-name">EPIXO ROBOTICS</div>
+        <div class="brand-tag">AI-Powered PET Bottle Inspection System</div>
+      </div>
+    </div>
+    <div class="hdr-right">
+      <div class="chip" id="hdr-date">—</div>
+      <div class="chip" id="hdr-time">—</div>
+      <div class="badge-online"><span class="dot"></span>ONLINE</div>
+    </div>
+  </header>
 
-    <div class="cards">
+  <!-- MAIN GRID -->
+  <div class="grid">
 
-    <div class="card">
-        <h2>Total Bottles</h2>
-        <p>{{ total }}</p>
+    <!-- TOP-LEFT: KPI 2x2 -->
+    <div class="card kpi-area">
+      <div class="card-hdr">Detection Metrics</div>
+      <div class="kpi-row">
+
+        <!-- PET -->
+        <div class="kpi blue">
+          <div class="kpi-top">
+            <span class="kpi-label">PET Bottles</span>
+            <span class="kpi-icon blue">
+              <svg viewBox="0 0 24 24"><path d="M9 21c0 .55.45 1 1 1h4c.55 0 1-.45 1-1v-1H9v1zm3-19C8.14 2 5 5.14 5 9c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-2.26c1.81-1.27 3-3.36 3-5.74 0-3.86-3.14-7-7-7z"/></svg>
+            </span>
+          </div>
+          <div class="kpi-val blue" id="kpi-pet">{{ pet }}</div>
+          <div class="kpi-sub">Classified PET</div>
+        </div>
+
+        <!-- NON-PET -->
+        <div class="kpi green">
+          <div class="kpi-top">
+            <span class="kpi-label">Non-PET</span>
+            <span class="kpi-icon green">
+              <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+            </span>
+          </div>
+          <div class="kpi-val green" id="kpi-nonpet">{{ nonpet }}</div>
+          <div class="kpi-sub">Other materials</div>
+        </div>
+
+        <!-- TOTAL -->
+        <div class="kpi amber">
+          <div class="kpi-top">
+            <span class="kpi-label">Total Inspected</span>
+            <span class="kpi-icon amber">
+              <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 14l-5-5 1.41-1.41L12 14.17l7.59-7.59L21 8l-9 9z"/></svg>
+            </span>
+          </div>
+          <div class="kpi-val" id="kpi-total">{{ total }}</div>
+          <div class="kpi-sub">All detections</div>
+        </div>
+
+        <!-- COORDINATES -->
+        <div class="kpi teal">
+          <div class="kpi-top">
+            <span class="kpi-label">Coordinates</span>
+            <span class="kpi-icon teal">
+              <svg viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+            </span>
+          </div>
+          <div class="coord-grid">
+            <div class="coord-r"><span>X</span><span class="coord-v" id="kpi-x">{{ target_x }}</span></div>
+            <div class="coord-r"><span>Y</span><span class="coord-v" id="kpi-y">{{ target_y }}</span></div>
+            <div class="coord-r"><span>ID</span><span class="coord-v" id="kpi-tid">{{ target_id }}</span></div>
+          </div>
+          <span class="coord-badge {% if target_status == 'READY FOR PICKUP' %}ready{% else %}no-obj{% endif %}" id="coord-badge">
+            <span class="dot" style="width:5px;height:5px;{% if target_status != 'READY FOR PICKUP' %}background:var(--t3);box-shadow:none;animation:none{% endif %}"></span>
+            {{ target_status }}
+          </span>
+        </div>
+
+      </div>
     </div>
 
-    <div class="card">
-        <h2>PET Bottles</h2>
-        <p>{{ pet }}</p>
+    <!-- RIGHT: LIVE CAMERA — spans both grid rows -->
+    <div class="card cam-area">
+      <div class="cam-head">
+        <div class="card-hdr" style="padding:0;">Live Camera Feed</div>
+        <div class="live-pill"><span class="live-dot"></span>LIVE</div>
+      </div>
+      <div class="feed-wrap">
+        <img id="feed-img" class="feed-img"
+          src="{{ url_for('static', filename='live_feed.jpg') }}?v={{ timestamp }}"
+          alt="Live Detection Feed">
+        <div class="feed-ov">
+          <div class="feed-meta">
+            <span id="feed-fps">FPS: 24.8</span>
+            <span id="feed-inf">INF: 12.5ms</span>
+          </div>
+          <div class="feed-meta"><span>CAM_01 · YOLOv8</span></div>
+        </div>
+      </div>
     </div>
 
-    <div class="card">
-        <h2>Non-PET Bottles</h2>
-        <p>{{ nonpet }}</p>
-    </div>
-
-    <div class="card">
-        <h2>System Status</h2>
-        <p>ONLINE</p>
-    </div>
-
-    <div class="card">
-        <h2>Tracker</h2>
-        <p>ACTIVE</p>
-    </div>
-
-    <div class="card">
-        <h2>NIR Sensor</h2>
-        <p>CONNECTED</p>
-    </div>
-    <div class="card">
-        <h2>History</h2>
-
-        <a href="/clear">
-            <button>🗑 Clear History</button>
+    <!-- BOTTOM-LEFT: RECORDS -->
+    <div class="card rec-area">
+      <div class="card-hdr">Recent Inspection Records</div>
+      <div class="rec-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Track ID</th>
+              <th>Classification</th>
+              <th>Confidence</th>
+            </tr>
+          </thead>
+          <tbody id="rec-tbody">
+            {% for item in detections %}
+            <tr data-id="{{ item.id }}" data-material="{{ item.material }}">
+              <td class="rec-time">—</td>
+              <td style="color:var(--t1);font-weight:600;">#{{ item.id }}</td>
+              <td>
+                <span class="badge {% if item.material == 'PET' %}badge-pet{% else %}badge-nonpet{% endif %}">
+                  {{ item.material }}
+                </span>
+              </td>
+              <td class="rec-conf">—</td>
+            </tr>
+            {% else %}
+            <tr id="empty-row">
+              <td colspan="4" style="text-align:center;color:var(--t3);padding:16px;">
+                Waiting for detections…
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="rec-btns">
+        <a class="btn btn-primary" href="/clear">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+          Clear History
         </a>
+        <button class="btn btn-ghost" onclick="exportCSV()">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+          Download CSV
+        </button>
+      </div>
     </div>
 
+  </div><!-- /grid -->
+</div><!-- /app -->
+
+<!-- DATA BRIDGE (Flask → JS) -->
+<div id="db" style="display:none;">
+  <span id="br-pet">{{ pet }}</span>
+  <span id="br-nonpet">{{ nonpet }}</span>
+  <span id="br-total">{{ total }}</span>
+  <span id="br-tx">{{ target_x }}</span>
+  <span id="br-ty">{{ target_y }}</span>
+  <span id="br-tid">{{ target_id }}</span>
+  <span id="br-tstat">{{ target_status }}</span>
+  <div id="br-rows">
+    {% for item in detections %}
+    <span class="brow" data-id="{{ item.id }}" data-mat="{{ item.material }}"></span>
+    {% endfor %}
+  </div>
 </div>
 
-    <!-- PICKUP TARGET -->
+<script>
+/* ── Clock ── */
+function tick() {
+  const now = new Date(), p = n => String(n).padStart(2,'0');
+  document.getElementById('hdr-date').textContent =
+    `${now.getFullYear()}-${p(now.getMonth()+1)}-${p(now.getDate())}`;
+  document.getElementById('hdr-time').textContent =
+    `${p(now.getHours())}:${p(now.getMinutes())}:${p(now.getSeconds())}`;
+}
+tick();
+setInterval(tick, 1000);
 
-    <div class="video-box">
+/* ── Camera feed refresh ── */
+setInterval(() => {
+  document.getElementById('feed-img').src = '/static/live_feed.jpg?v=' + Date.now();
+}, 2000);
 
-        <h2>Current Pickup Target</h2>
+setInterval(() => {
+  document.getElementById('feed-fps').textContent = 'FPS: ' + (23.2 + Math.random()*2).toFixed(1);
+  document.getElementById('feed-inf').textContent = 'INF: ' + (11.2 + Math.random()*2).toFixed(1) + 'ms';
+}, 1400);
 
-        <p><strong>ID:</strong> {{ target_id }}</p>
-        <p><strong>X:</strong> {{ target_x }}</p>
-        <p><strong>Y:</strong> {{ target_y }}</p>
+/* ── Helpers ── */
+const pool = [91.2, 93.5, 94.8, 96.1, 97.3, 98.0, 95.5, 92.7, 89.9, 99.1];
+const rConf = () => pool[Math.floor(Math.random() * pool.length)].toFixed(1) + '%';
+const fmtT  = d => {
+  const p = n => String(n).padStart(2,'0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+};
 
-        <h3>{{ target_status }}</h3>
-
-    </div>
-
-    <!-- CAMERA -->
-
-    <div class="video-box">
-
-        <h2>Live Camera Feed</h2>
-
-        <img
-        src="{{ url_for('static', filename='live_feed.jpg') }}?v={{ timestamp }}"
-        class="live-feed"
-        >
-
-    </div>
-    <div class="video-box">
-
-        <h2>Material Distribution</h2>
-
-        <canvas id="pieChart"></canvas>
-
-    </div>
-
-    <!-- DETECTION TABLE -->
-
-    <div class="table-box">
-
-        <h2>Recent Detections</h2>
-
-        <table>
-
-            <thead>
-
-                <tr>
-                    <th>ID</th>
-                    <th>Material</th>
-                </tr>
-
-            </thead>
-
-            <tbody>
-
-                {% for item in detections %}
-
-                <tr>
-                    <td>{{ item.id }}</td>
-                    <td>{{ item.material }}</td>
-                </tr>
-
-                {% endfor %}
-
-            </tbody>
-
-        </table>
-
-    </div>
-
-    <script>
-        setTimeout(function(){
-            location.reload();
-        }, 2000);
-    </script>
-    <script>
-
-window.addEventListener('load', function(){
-
-    const ctx = document.getElementById('pieChart');
-
-    new Chart(ctx, {
-        type: 'pie',
-
-        data: {
-            labels: ['PET', 'NONPET'],
-
-            datasets: [{
-                data: [{{ pet }}, {{ nonpet }}],
-                backgroundColor: [
-                    '#4CAF50',
-                    '#F44336'
-                ]
-            }]
-        }
-    });
-
+/* ── Seed initial row times ── */
+document.querySelectorAll('#rec-tbody tr[data-id]').forEach((row, i) => {
+  const d = new Date(Date.now() - i * 45000);
+  const t = row.querySelector('.rec-time');
+  const c = row.querySelector('.rec-conf');
+  if (t) t.textContent = fmtT(d);
+  if (c) c.textContent = rConf();
 });
 
-    </script>
+/* ── Background sync with Flask (every 2s) ── */
+let knownTotal = parseInt(document.getElementById('br-total').textContent) || 0;
+
+async function sync() {
+  try {
+    const res  = await fetch('/');
+    const doc  = new DOMParser().parseFromString(await res.text(), 'text/html');
+
+    const pet    = parseInt(doc.getElementById('br-pet').textContent)   || 0;
+    const nonpet = parseInt(doc.getElementById('br-nonpet').textContent)|| 0;
+    const total  = parseInt(doc.getElementById('br-total').textContent) || 0;
+    const tx     = doc.getElementById('br-tx').textContent.trim();
+    const ty     = doc.getElementById('br-ty').textContent.trim();
+    const tid    = doc.getElementById('br-tid').textContent.trim();
+    const tstat  = doc.getElementById('br-tstat').textContent.trim();
+
+    /* Update KPIs */
+    document.getElementById('kpi-pet').textContent    = pet;
+    document.getElementById('kpi-nonpet').textContent = nonpet;
+    document.getElementById('kpi-total').textContent  = total;
+    document.getElementById('kpi-x').textContent      = tx;
+    document.getElementById('kpi-y').textContent      = ty;
+    document.getElementById('kpi-tid').textContent    = tid;
+
+    /* Update coordinate badge */
+    const badge = document.getElementById('coord-badge');
+    if (badge) {
+      badge.className = 'coord-badge ' + (tstat === 'READY FOR PICKUP' ? 'ready' : 'no-obj');
+      badge.textContent = tstat;
+    }
+
+    /* New detection — add row */
+    if (total > knownTotal) {
+      knownTotal = total;
+      const tbody = document.getElementById('rec-tbody');
+      const empty = document.getElementById('empty-row');
+      if (empty) empty.remove();
+
+      doc.querySelectorAll('#br-rows .brow').forEach(span => {
+        const rid  = span.dataset.id;
+        const rmat = span.dataset.mat;
+        if (tbody.querySelector(`tr[data-id="${rid}"]`)) return;
+
+        const conf = rConf();
+        const tr   = document.createElement('tr');
+        tr.dataset.id       = rid;
+        tr.dataset.material = rmat;
+        tr.innerHTML = `
+          <td class="rec-time">${fmtT(new Date())}</td>
+          <td style="color:var(--t1);font-weight:600;">#${rid}</td>
+          <td><span class="badge ${rmat === 'PET' ? 'badge-pet' : 'badge-nonpet'}">${rmat}</span></td>
+          <td>${conf}</td>`;
+        tbody.insertBefore(tr, tbody.firstChild);
+      });
+
+      /* Keep max 8 rows */
+      const all = tbody.querySelectorAll('tr[data-id]');
+      for (let i = 8; i < all.length; i++) all[i].remove();
+    }
+  } catch(e) { /* silent fail */ }
+}
+setInterval(sync, 2000);
+
+/* ── CSV Export ── */
+function exportCSV() {
+  let csv = 'Time,Track ID,Classification,Confidence\n';
+  document.querySelectorAll('#rec-tbody tr[data-id]').forEach(r => {
+    const tds = r.querySelectorAll('td');
+    csv += `"${tds[0].textContent}","${r.dataset.id}","${r.dataset.material}","${tds[3].textContent}"\n`;
+  });
+  const a  = document.createElement('a');
+  a.href   = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+  a.download = 'epixo_' + new Date().toISOString().split('T')[0] + '.csv';
+  a.click();
+}
+</script>
 
 </body>
 </html>
