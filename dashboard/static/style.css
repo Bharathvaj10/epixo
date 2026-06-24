@@ -112,9 +112,10 @@ html, body {
   min-height: 0;
   display: grid;
   grid-template-columns: 1fr 1.35fr;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto auto 1fr;
   grid-template-areas:
     "kpi  cam"
+    "chart cam"
     "rec  cam";
   gap: 8px;
 }
@@ -263,10 +264,52 @@ html, body {
 }
 .feed-meta { font-family: 'JetBrains Mono', monospace; font-size: 9.5px; color: rgba(255,255,255,.55); display: flex; gap: 10px; }
 
+/* ── CHARTS ── */
+.chart-area {
+  grid-area: chart;
+  padding: 9px 12px 12px;
+  max-height: 180px;
+}
+
+.charts-container {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+
+.chart-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+}
+
+.chart-title {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--t3);
+  margin-bottom: 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.chart-box canvas {
+  flex: 1;
+  min-height: 0;
+  max-height: 130px;
+}
+
 /* ── RECORDS ── */
 .rec-area {
   grid-area: rec;
   padding: 9px 12px 12px;
+  min-height: 0;
 }
 
 .rec-table-wrap {

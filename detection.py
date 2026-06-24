@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import subprocess
 import time
+import threading
+import os
 from collections import defaultdict, deque
 from pathlib import Path
 
@@ -17,6 +19,13 @@ OUTPUT_FILE = Path("robot_coordinates.txt")
 BOTTLE_TYPES_FILE = Path("bottle_types.txt")
 TRIGGER_FILE = Path("/home/alpha5/nir_trigger_log.txt")
 CLASSIFICATION_FILE = Path("/home/alpha5/bottle_classification.txt")
+
+DASHBOARD_FEED_PATH = Path("/home/alpha5/Desktop/bt_detection/dashboard/static/live_feed.jpg")
+DASHBOARD_FEED_TEMP_PATH = Path("/home/alpha5/Desktop/bt_detection/dashboard/static/.live_feed_temp.jpg")
+DASHBOARD_FRAME_WIDTH = 640
+DASHBOARD_FRAME_HEIGHT = 480
+DASHBOARD_JPEG_QUALITY = 85
+DASHBOARD_WRITE_FREQUENCY = 2
 
 PICKUP_X1 = 250
 PICKUP_Y1 = 120
@@ -141,6 +150,24 @@ def draw_pickup_zone(frame) -> None:
     cv2.putText(frame, "PICKUP ZONE", (PICKUP_X1, PICKUP_Y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 0), 2)
 
 
+def write_dashboard_frame_async(frame) -> None:
+    """Write dashboard frame asynchronously in a thread to avoid blocking detection loop."""
+    def _write():
+        try:
+            dashboard_frame = cv2.resize(frame, (DASHBOARD_FRAME_WIDTH, DASHBOARD_FRAME_HEIGHT), interpolation=cv2.INTER_LANCZOS4)
+            encode_params = [cv2.IMWRITE_JPEG_QUALITY, DASHBOARD_JPEG_QUALITY]
+            success, buffer = cv2.imencode(".jpg", dashboard_frame, encode_params)
+            if success:
+                with open(DASHBOARD_FEED_TEMP_PATH, "wb") as f:
+                    f.write(buffer)
+                os.replace(DASHBOARD_FEED_TEMP_PATH, DASHBOARD_FEED_PATH)
+        except Exception as e:
+            print(f"[ERROR] Dashboard frame write failed: {e}")
+    
+    thread = threading.Thread(target=_write, daemon=True)
+    thread.start()
+
+
 def write_coordinates(lines: list[str], output_file: Path) -> None:
     with output_file.open("w", encoding="utf-8") as f:
         if lines:
@@ -209,7 +236,7 @@ def main() -> None:
 
             avg_x = int(sum(p[0] for p in track_history[track_id]) / len(track_history[track_id]))
             avg_y = int(sum(p[1] for p in track_history[track_id]) / len(track_history[track_id]))
-
+      
             inside_pickup = PICKUP_X1 <= avg_x <= PICKUP_X2 and PICKUP_Y1 <= avg_y <= PICKUP_Y2
 
             box_color = (0, 0, 255) if inside_pickup else (0, 255, 0)
@@ -241,19 +268,20 @@ def main() -> None:
                     print(f"[COUNTED] ID:{track_id} -> {bottle_type}")
 
         write_coordinates(coordinate_lines, output_file)
-        draw_pickup_zone(frame)
+        #draw_pickup_zone(frame)
 
         current_time = time.time()
         fps = 1.0 / (current_time - prev_time) if prev_time else 0.0
         prev_time = current_time
         cv2.putText(frame, f"FPS: {fps:.1f}", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
 
-        if frame_count % 5 == 0:
-            success = cv2.imwrite(
-                "/home/alpha5/Desktop/bt_detection/dashboard/static/live_feed.jpg",
-                frame
-            )
-            print("WRITE:", success)
+        if frame_count % DASHBOARD_WRITE_FREQUENCY == 0:
+            write_dashboard_frame_async(frame)
+        
+        cv2.imshow(WINDOW_NAME, frame)
+
+        if cv2.waitKey(1) & 0xFF == ord("q"):
+            break
     cap.release()
     cv2.destroyAllWindows()
 

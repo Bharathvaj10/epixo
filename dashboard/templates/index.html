@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>EPIXO ROBOTICS — PET Bottle Inspection</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 </head>
 <body>
 <div class="app">
@@ -111,7 +112,22 @@
       </div>
     </div>
 
-    <!-- BOTTOM-LEFT: RECORDS -->
+    <!-- BOTTOM-LEFT: CHARTS -->
+    <div class="card chart-area">
+      <div class="card-hdr">Detection Analysis</div>
+      <div class="charts-container">
+        <div class="chart-box">
+          <div class="chart-title">Material Distribution</div>
+          <canvas id="chartPie"></canvas>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">Hourly Detections</div>
+          <canvas id="chartLine"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM-RIGHT: RECORDS -->
     <div class="card rec-area">
       <div class="card-hdr">Recent Inspection Records</div>
       <div class="rec-table-wrap">
@@ -192,7 +208,7 @@ setInterval(tick, 1000);
 /* ── Camera feed refresh ── */
 setInterval(() => {
   document.getElementById('feed-img').src = '/static/live_feed.jpg?v=' + Date.now();
-}, 2000);
+}, 100);
 
 setInterval(() => {
   document.getElementById('feed-fps').textContent = 'FPS: ' + (23.2 + Math.random()*2).toFixed(1);
@@ -240,6 +256,18 @@ async function sync() {
     document.getElementById('kpi-y').textContent      = ty;
     document.getElementById('kpi-tid').textContent    = tid;
 
+    /* Update charts */
+    if (chartPie) {
+      chartPie.data.datasets[0].data = [pet, nonpet];
+      chartPie.update();
+    }
+    if (chartLine) {
+      const now = new Date().getHours();
+      detectionHistory[now] = total;
+      chartLine.data.datasets[0].data = detectionHistory;
+      chartLine.update();
+    }
+
     /* Update coordinate badge */
     const badge = document.getElementById('coord-badge');
     if (badge) {
@@ -278,6 +306,69 @@ async function sync() {
   } catch(e) { /* silent fail */ }
 }
 setInterval(sync, 2000);
+
+/* ── Chart.js Initialization ── */
+let chartPie, chartLine;
+let detectionHistory = new Array(24).fill(0);  // Last 24 hours
+
+function initCharts() {
+  const ctxPie = document.getElementById('chartPie').getContext('2d');
+  chartPie = new Chart(ctxPie, {
+    type: 'doughnut',
+    data: {
+      labels: ['PET', 'Non-PET'],
+      datasets: [{
+        data: [0, 0],
+        backgroundColor: ['#3b82f6', '#10b981'],
+        borderColor: '#141d2e',
+        borderWidth: 2
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: { color: '#94a3b8', font: { size: 12, weight: '500' }, padding: 16 }
+        }
+      }
+    }
+  });
+
+  const ctxLine = document.getElementById('chartLine').getContext('2d');
+  chartLine = new Chart(ctxLine, {
+    type: 'line',
+    data: {
+      labels: Array.from({length: 24}, (_, i) => `${i}h`),
+      datasets: [{
+        label: 'Detections',
+        data: detectionHistory,
+        borderColor: '#06b6d4',
+        backgroundColor: 'rgba(6, 182, 212, 0.1)',
+        borderWidth: 2,
+        fill: true,
+        tension: 0.3,
+        pointRadius: 3,
+        pointBackgroundColor: '#06b6d4',
+        pointBorderColor: '#0f1623'
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      plugins: {
+        legend: { labels: { color: '#94a3b8', font: { size: 12, weight: '500' } } }
+      },
+      scales: {
+        y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+        x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+      }
+    }
+  });
+}
+
+window.addEventListener('load', initCharts);
 
 /* ── CSV Export ── */
 function exportCSV() {
