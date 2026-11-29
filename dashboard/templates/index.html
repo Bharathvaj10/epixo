@@ -16,13 +16,13 @@
       <div class="brand-icon">E</div>
       <div>
         <div class="brand-name">EPIXO ROBOTICS</div>
-        <div class="brand-tag">AI-Powered PET Bottle Inspection System</div>
+        <div class="brand-tag">PET Bottle Inspection Dashboard · Sample Data</div>
       </div>
     </div>
     <div class="hdr-right">
       <div class="chip" id="hdr-date">—</div>
       <div class="chip" id="hdr-time">—</div>
-      <div class="badge-online"><span class="dot"></span>ONLINE</div>
+      <div class="badge-online"><span class="dot"></span>DEMO</div>
     </div>
   </header>
 
@@ -92,26 +92,10 @@
       </div>
     </div>
 
-    <!-- RIGHT: LIVE CAMERA — spans both grid rows -->
-    <div class="card cam-area">
-      <div class="cam-head">
-        <div class="card-hdr" style="padding:0;">Live Camera Feed</div>
-        <div class="live-pill"><span class="live-dot"></span>LIVE</div>
-      </div>
-      <div class="feed-wrap">
-        <img id="feed-img" class="feed-img"
-          src="{{ url_for('static', filename='live_feed.jpg') }}?v={{ timestamp }}"
-          alt="Live Detection Feed">
-        <div class="feed-ov">
-          <div class="feed-meta">
-            <span id="feed-fps">FPS: 24.8</span>
-            <span id="feed-inf">INF: 12.5ms</span>
-          </div>
-          <div class="feed-meta"><span>CAM_01 · YOLOv8</span></div>
-        </div>
-      </div>
+        <div class="card cam-area">
+      <div class="card-hdr">Camera Preview</div>
+      <p style="padding:16px;">Camera feed unavailable in this sample-data demo.</p>
     </div>
-
     <!-- BOTTOM-LEFT: CHARTS -->
     <div class="card chart-area">
       <div class="card-hdr">Detection Analysis</div>
@@ -120,10 +104,7 @@
           <div class="chart-title">Material Distribution</div>
           <canvas id="chartPie"></canvas>
         </div>
-        <div class="chart-box">
-          <div class="chart-title">Hourly Detections</div>
-          <canvas id="chartLine"></canvas>
-        </div>
+        
       </div>
     </div>
 
@@ -163,10 +144,7 @@
         </table>
       </div>
       <div class="rec-btns">
-        <a class="btn btn-primary" href="/clear">
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
-          Clear History
-        </a>
+       
         <button class="btn btn-ghost" onclick="exportCSV()">
           <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
           Download CSV
@@ -205,107 +183,7 @@ function tick() {
 tick();
 setInterval(tick, 1000);
 
-/* ── Camera feed refresh ── */
-setInterval(() => {
-  document.getElementById('feed-img').src = '/static/live_feed.jpg?v=' + Date.now();
-}, 100);
 
-setInterval(() => {
-  document.getElementById('feed-fps').textContent = 'FPS: ' + (23.2 + Math.random()*2).toFixed(1);
-  document.getElementById('feed-inf').textContent = 'INF: ' + (11.2 + Math.random()*2).toFixed(1) + 'ms';
-}, 1400);
-
-/* ── Helpers ── */
-const pool = [91.2, 93.5, 94.8, 96.1, 97.3, 98.0, 95.5, 92.7, 89.9, 99.1];
-const rConf = () => pool[Math.floor(Math.random() * pool.length)].toFixed(1) + '%';
-const fmtT  = d => {
-  const p = n => String(n).padStart(2,'0');
-  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-};
-
-/* ── Seed initial row times ── */
-document.querySelectorAll('#rec-tbody tr[data-id]').forEach((row, i) => {
-  const d = new Date(Date.now() - i * 45000);
-  const t = row.querySelector('.rec-time');
-  const c = row.querySelector('.rec-conf');
-  if (t) t.textContent = fmtT(d);
-  if (c) c.textContent = rConf();
-});
-
-/* ── Background sync with Flask (every 2s) ── */
-let knownTotal = parseInt(document.getElementById('br-total').textContent) || 0;
-
-async function sync() {
-  try {
-    const res  = await fetch('/');
-    const doc  = new DOMParser().parseFromString(await res.text(), 'text/html');
-
-    const pet    = parseInt(doc.getElementById('br-pet').textContent)   || 0;
-    const nonpet = parseInt(doc.getElementById('br-nonpet').textContent)|| 0;
-    const total  = parseInt(doc.getElementById('br-total').textContent) || 0;
-    const tx     = doc.getElementById('br-tx').textContent.trim();
-    const ty     = doc.getElementById('br-ty').textContent.trim();
-    const tid    = doc.getElementById('br-tid').textContent.trim();
-    const tstat  = doc.getElementById('br-tstat').textContent.trim();
-
-    /* Update KPIs */
-    document.getElementById('kpi-pet').textContent    = pet;
-    document.getElementById('kpi-nonpet').textContent = nonpet;
-    document.getElementById('kpi-total').textContent  = total;
-    document.getElementById('kpi-x').textContent      = tx;
-    document.getElementById('kpi-y').textContent      = ty;
-    document.getElementById('kpi-tid').textContent    = tid;
-
-    /* Update charts */
-    if (chartPie) {
-      chartPie.data.datasets[0].data = [pet, nonpet];
-      chartPie.update();
-    }
-    if (chartLine) {
-      const now = new Date().getHours();
-      detectionHistory[now] = total;
-      chartLine.data.datasets[0].data = detectionHistory;
-      chartLine.update();
-    }
-
-    /* Update coordinate badge */
-    const badge = document.getElementById('coord-badge');
-    if (badge) {
-      badge.className = 'coord-badge ' + (tstat === 'READY FOR PICKUP' ? 'ready' : 'no-obj');
-      badge.textContent = tstat;
-    }
-
-    /* New detection — add row */
-    if (total > knownTotal) {
-      knownTotal = total;
-      const tbody = document.getElementById('rec-tbody');
-      const empty = document.getElementById('empty-row');
-      if (empty) empty.remove();
-
-      doc.querySelectorAll('#br-rows .brow').forEach(span => {
-        const rid  = span.dataset.id;
-        const rmat = span.dataset.mat;
-        if (tbody.querySelector(`tr[data-id="${rid}"]`)) return;
-
-        const conf = rConf();
-        const tr   = document.createElement('tr');
-        tr.dataset.id       = rid;
-        tr.dataset.material = rmat;
-        tr.innerHTML = `
-          <td class="rec-time">${fmtT(new Date())}</td>
-          <td style="color:var(--t1);font-weight:600;">#${rid}</td>
-          <td><span class="badge ${rmat === 'PET' ? 'badge-pet' : 'badge-nonpet'}">${rmat}</span></td>
-          <td>${conf}</td>`;
-        tbody.insertBefore(tr, tbody.firstChild);
-      });
-
-      /* Keep max 8 rows */
-      const all = tbody.querySelectorAll('tr[data-id]');
-      for (let i = 8; i < all.length; i++) all[i].remove();
-    }
-  } catch(e) { /* silent fail */ }
-}
-setInterval(sync, 2000);
 
 /* ── Chart.js Initialization ── */
 let chartPie, chartLine;
@@ -318,7 +196,7 @@ function initCharts() {
     data: {
       labels: ['PET', 'Non-PET'],
       datasets: [{
-        data: [0, 0],
+        data: [{{ pet | tojson }}, {{ nonpet | tojson }}],
         backgroundColor: ['#3b82f6', '#10b981'],
         borderColor: '#141d2e',
         borderWidth: 2
@@ -332,37 +210,6 @@ function initCharts() {
           position: 'bottom',
           labels: { color: '#94a3b8', font: { size: 12, weight: '500' }, padding: 16 }
         }
-      }
-    }
-  });
-
-  const ctxLine = document.getElementById('chartLine').getContext('2d');
-  chartLine = new Chart(ctxLine, {
-    type: 'line',
-    data: {
-      labels: Array.from({length: 24}, (_, i) => `${i}h`),
-      datasets: [{
-        label: 'Detections',
-        data: detectionHistory,
-        borderColor: '#06b6d4',
-        backgroundColor: 'rgba(6, 182, 212, 0.1)',
-        borderWidth: 2,
-        fill: true,
-        tension: 0.3,
-        pointRadius: 3,
-        pointBackgroundColor: '#06b6d4',
-        pointBorderColor: '#0f1623'
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: true,
-      plugins: {
-        legend: { labels: { color: '#94a3b8', font: { size: 12, weight: '500' } } }
-      },
-      scales: {
-        y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
-        x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
       }
     }
   });
